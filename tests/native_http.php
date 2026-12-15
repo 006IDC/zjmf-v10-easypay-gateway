@@ -134,7 +134,7 @@ function beginPayment(PDO $db, string $clientJwt, int $orderId): string
     check(($json['code'] ?? '') === 'Unpaid' && is_string($json['data']['html'] ?? null),
         'native pay returns redirect form');
     $html = $json['data']['html'];
-    check(strpos($html, 'https://pay.example.invalid/submit.php') !== false
+    check(strpos($html, 'https://203.0.113.10/submit.php') !== false
         && strpos($html, 'data-v10-payment-mode="redirect"') !== false,
         'form points only at the synthetic submit URL');
     if (!preg_match('/name="out_trade_no" value="([A-Za-z0-9_-]{10,64})"/', $html, $match)) {
@@ -187,7 +187,7 @@ try {
     check($plugin && (int) $plugin['status'] === 1 && is_array($config)
         && (string) ($config['merchant_id'] ?? '') === $merchantId
         && (string) ($config['merchant_key'] ?? '') === $merchantKey
-        && (string) ($config['submit_url'] ?? '') === 'https://pay.example.invalid/submit.php'
+        && (string) ($config['submit_url'] ?? '') === 'https://203.0.113.10/submit.php'
         && strpos((string) ($config['callback_base_url'] ?? ''), 'https://') === 0,
         'native backend saved only synthetic EasyPay settings');
 
@@ -201,6 +201,8 @@ try {
     check($other && $other['gateway'] !== 'EasyPayGateway', 'other gateway owns the original transaction number');
 
     $first = beginPayment($db, $clientJwt, $targetOrder);
+    // The core rejects identical checkout requests in the first three seconds.
+    sleep(5);
     $second = beginPayment($db, $clientJwt, $targetOrder);
     check($first !== $second, 'two native payment attempts have distinct merchant order numbers');
     $before = state($db, $targetOrder, $clientId);
