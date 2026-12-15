@@ -1,0 +1,401 @@
+<?php
+
+namespace gateway\easy_pay_gateway\service;
+
+require_once __DIR__ . '/EasyPayConfigValidator.php';
+
+use gateway\easy_pay_gateway\lib\EasyPaySigner;
+use gateway\easy_pay_gateway\lib\Money;
+use think\facade\Db;
+
+class EasyPayService
+{
+    const GATEWAY_NAME = 'EasyPayGateway';
+
+    private $config;
+
+    private $paymentTypes = [
+        'cashier', 'alipay', 'wxpay', 'qqpay', 'bank', 'jdpay', 'paypal', 'douyinpay',
+    ];
+
+    public function __construct(array $config)
+    {
+        $this->config = $config;
+    }
+
+    public function createPayment(array $param)
+    {
+        $this->assertSystemCurrency();
+        $merchant = $this->merchantConfig();
+        $submitUrl = $this->submitUrl($this->config['submit_url'] ?? '');
+        $paymentType = trim((string) ($this->config['payment_type'] ?? 'cashier'));
+        $callbackBaseUrl = trim((string) ($this->config['callback_base_url'] ?? ''));
+        if (!in_array($paymentType, $this->paymentTypes, true)) {
+            throw new \RuntimeException('支付方式配置无效');
+        }
+        $outTradeNo = $this->outTradeNo($param['out_trade_no'] ?? '');
+        $finance = isset($param['finance']) && is_array($param['finance']) ? $param['finance'] : [];
+        $orderId = $this->positiveInteger($finance['id'] ?? 0, '本地订单不存在');
+        $this->assertTemporaryOrderBelongsToFinance($outTradeNo, $finance);
+        $amount = Money::normalize($finance['total'] ?? '');
+        // V10 10.7.5 OrderTmpModel::orderPayHandle rejects larger payments.
+        if (strlen($amount) > strlen('99999999.99')) {
+            throw new \RuntimeException('订单超过原生网关单笔入账上限');
+        }
+        $baseUrl = $this->callbackBaseUrl($callbackBaseUrl);
+
+        $this->assertCoreOrderLink($outTradeNo, $orderId);
+        $this->rememberIntent($outTradeNo, $orderId, $amount, $paymentType, $merchant['merchant_id']);
+
+        $fields = [
+            'pid'          => $merchant['merchant_id'],
+            'out_trade_no' => $outTradeNo,
+            'notify_url'   => $baseUrl . '/gateway/easy_pay_gateway/index/notifyHandle',
+            'return_url'   => $baseUrl . '/gateway/easy_pay_gateway/index/returnHandle',
+            'name'         => $this->productName($param['product'] ?? [], $outTradeNo),
+            'money'        => $amount,
+        ];
+        if ($paymentType !== 'cashier') {
+            $fields['type'] = $paymentType;
+        }
+        $fields['sign'] = EasyPaySigner::sign($fields, $merchant['merchant_key']);
+        $fields['sign_type'] = 'MD5';
+
+        return $this->paymentForm($fields, $submitUrl);
+    }
+
+    public function handleNotification(array $data)
+    {
+        $this->assertSystemCurrency();
+        $merchant = $this->merchantConfig();
+        $notification = $this->validateSignedResult($data, $merchant, true);
+        $intent = $this->findMatchingIntent($notification, $merchant);
+        $lockNames = [
+            'epg:o:' . substr(hash('sha256', (string) $intent['order_id']), 0, 46),
+            'epg:t:' . substr(hash('sha256', $notification['trade_no']), 0, 46),
+        ];
+        $locked = [];
+
+        try {
+            foreach ($lockNames as $lockName) {
+                if (!$this->acquireLock($lockName)) {
+                    $this->audit('callback_lock_timeout', $notification['out_trade_no']);
+                    return false;
+                }
+                $locked[] = $lockName;
+            }
+
+            $existing = $this->findTransaction($notification['trade_no']);
+            if ($existing && (string) $existing['gateway'] === self::GATEWAY_NAME) {
+                $matches = (int) $existing['order_id'] === (int) $intent['order_id']
+                    && Money::equals((string) $existing['amount'], $notification['money']);
+                if ($matches) {
+                    $this->markPaid((int) $intent['id'], $notification);
+                    return true;
+                }
+                $this->audit('duplicate_trade_mismatch', $notification['out_trade_no']);
+                return false;
+            }
+            $this->assertCoreOrderLink($notification['out_trade_no'], (int) $intent['order_id']);
+            $receivedAt = time();
+            $ok = $this->invokeCorePayment([
+                'tmp_order_id' => $notification['out_trade_no'],
+                'amount'       => $notification['money'],
+                'trans_id'     => $notification['trade_no'],
+                'currency'     => 'CNY',
+                'paid_time'    => date('Y-m-d H:i:s', $receivedAt),
+                'gateway'      => self::GATEWAY_NAME,
+            ]);
+            if (!$ok) {
+                $this->audit('core_payment_rejected', $notification['out_trade_no']);
+                return false;
+            }
+            $notification['received_at'] = $receivedAt;
+            $this->markPaid((int) $intent['id'], $notification);
+            return true;
+        } catch (\Throwable $e) {
+            $this->audit('callback_exception', $notification['out_trade_no'] ?? '');
+            return false;
+        } finally {
+            foreach (array_reverse($locked) as $lockName) {
+                $this->releaseLock($lockName);
+            }
+        }
+    }
+
+    public function verifyReturn(array $data)
+    {
+        try {
+            $merchant = $this->merchantConfig();
+            $notification = $this->validateSignedResult($data, $merchant, false);
+            $this->findMatchingIntent($notification, $merchant);
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    private function merchantConfig()
+    {
+        return EasyPayConfigValidator::merchant($this->config);
+    }
+
+    private function assertSystemCurrency()
+    {
+        if (!function_exists('configuration')) {
+            return;
+        }
+        $currency = strtoupper(trim((string) configuration('currency_code')));
+        if ($currency !== 'CNY') {
+            throw new \RuntimeException('易支付 v1 网关只支持人民币订单');
+        }
+    }
+
+    private function validateSignedResult(array $data, array $merchant, $requireSuccess)
+    {
+        if (strtoupper((string) ($data['sign_type'] ?? '')) !== 'MD5') {
+            throw new \RuntimeException('签名类型无效');
+        }
+        if (!EasyPaySigner::verify($data, $merchant['merchant_key'])) {
+            throw new \RuntimeException('签名无效');
+        }
+        if ((string) ($data['pid'] ?? '') !== $merchant['merchant_id']) {
+            throw new \RuntimeException('商户不匹配');
+        }
+        if ($requireSuccess && (string) ($data['trade_status'] ?? '') !== 'TRADE_SUCCESS') {
+            throw new \RuntimeException('支付尚未成功');
+        }
+        $outTradeNo = $this->outTradeNo($data['out_trade_no'] ?? '');
+        $tradeNo = trim((string) ($data['trade_no'] ?? ''));
+        if (preg_match('/^[A-Za-z0-9_-]{1,64}$/', $tradeNo) !== 1) {
+            throw new \RuntimeException('平台流水号无效');
+        }
+        $type = trim((string) ($data['type'] ?? ''));
+        if ($type === 'cashier' || !in_array($type, $this->paymentTypes, true)) {
+            throw new \RuntimeException('支付平台无效');
+        }
+        return [
+            'pid'          => (string) $data['pid'],
+            'trade_no'     => $tradeNo,
+            'out_trade_no' => $outTradeNo,
+            'type'         => $type,
+            'money'        => Money::normalize($data['money'] ?? ''),
+            'trade_status' => (string) ($data['trade_status'] ?? ''),
+        ];
+    }
+
+    protected function findMatchingIntent(array $notification, array $merchant)
+    {
+        $intent = Db::name('gateway_easy_pay_gateway_intent')
+            ->where('out_trade_no', $notification['out_trade_no'])
+            ->find();
+        if (!$intent) {
+            throw new \RuntimeException('支付意图不存在');
+        }
+        if ((string) $intent['merchant_id'] !== $merchant['merchant_id']) {
+            throw new \RuntimeException('支付意图商户不匹配');
+        }
+        if (!Money::equals((string) $intent['expected_amount'], $notification['money'])) {
+            throw new \RuntimeException('支付金额不匹配');
+        }
+        $requested = (string) $intent['requested_type'];
+        if ($requested !== 'cashier' && $requested !== $notification['type']) {
+            throw new \RuntimeException('支付平台不匹配');
+        }
+        return $intent;
+    }
+
+    protected function rememberIntent($outTradeNo, $orderId, $amount, $paymentType, $merchantId)
+    {
+        $existing = Db::name('gateway_easy_pay_gateway_intent')
+            ->where('out_trade_no', $outTradeNo)
+            ->find();
+        if ($existing) {
+            if (!$this->matchesIntent($existing, $orderId, $amount, $paymentType, $merchantId)) {
+                throw new \RuntimeException('临时订单支付快照冲突');
+            }
+            return;
+        }
+        $time = time();
+        try {
+            Db::name('gateway_easy_pay_gateway_intent')->insert([
+                'out_trade_no'   => $outTradeNo,
+                'order_id'       => $orderId,
+                'expected_amount'=> $amount,
+                'requested_type' => $paymentType,
+                'merchant_id'    => $merchantId,
+                'status'         => 'initiated',
+                'create_time'    => $time,
+                'update_time'    => $time,
+            ]);
+        } catch (\Throwable $e) {
+            $raced = Db::name('gateway_easy_pay_gateway_intent')
+                ->where('out_trade_no', $outTradeNo)
+                ->find();
+            if (!$raced || !$this->matchesIntent($raced, $orderId, $amount, $paymentType, $merchantId)) {
+                throw $e;
+            }
+        }
+    }
+
+    private function matchesIntent(array $intent, $orderId, $amount, $paymentType, $merchantId)
+    {
+        return (int) $intent['order_id'] === (int) $orderId
+            && Money::equals((string) $intent['expected_amount'], $amount)
+            && (string) $intent['merchant_id'] === (string) $merchantId
+            && (string) $intent['requested_type'] === (string) $paymentType;
+    }
+
+    private function assertTemporaryOrderBelongsToFinance($outTradeNo, array $finance)
+    {
+        $ids = [];
+        foreach (['tmp_order_id', 'tmp_order_id2', 'tmp_order_id3'] as $field) {
+            if (isset($finance[$field]) && $finance[$field] !== '') {
+                $ids[] = (string) $finance[$field];
+            }
+        }
+        if (!in_array($outTradeNo, $ids, true)) {
+            throw new \RuntimeException('临时订单与支付请求不匹配');
+        }
+    }
+
+    protected function assertCoreOrderLink($outTradeNo, $orderId)
+    {
+        $tmp = Db::name('order_tmp')->where(function ($query) use ($outTradeNo) {
+            $query->where('tmp_order_id', $outTradeNo)
+                ->whereOr('tmp_order_id2', $outTradeNo)
+                ->whereOr('tmp_order_id3', $outTradeNo);
+        })->find();
+        if (!$tmp || (int) $tmp['order_id'] !== (int) $orderId) {
+            throw new \RuntimeException('本地临时订单不匹配');
+        }
+        $order = Db::name('order')->where('id', $orderId)->find();
+        if (!$order || (int) ($order['is_recycle'] ?? 0) !== 0) {
+            throw new \RuntimeException('本地订单不可支付');
+        }
+    }
+
+    protected function markPaid($intentId, array $notification)
+    {
+        Db::name('gateway_easy_pay_gateway_intent')
+            ->where('id', $intentId)
+            ->where('status', 'initiated')
+            ->update([
+                'status'            => 'paid',
+                'platform_trade_no' => $notification['trade_no'],
+                'paid_time'         => (int) ($notification['received_at'] ?? time()),
+                'update_time'       => time(),
+            ]);
+    }
+
+    protected function findTransaction($tradeNo)
+    {
+        return Db::name('transaction')
+            ->where('transaction_number', $tradeNo)
+            ->where('gateway', self::GATEWAY_NAME)
+            ->find();
+    }
+
+    protected function invokeCorePayment(array $data)
+    {
+        return order_pay_handle($data);
+    }
+
+    protected function acquireLock($lockName)
+    {
+        $rows = Db::query('SELECT GET_LOCK(?, 10) AS acquired', [$lockName]);
+        return isset($rows[0]['acquired']) && (int) $rows[0]['acquired'] === 1;
+    }
+
+    protected function releaseLock($lockName)
+    {
+        try {
+            Db::query('SELECT RELEASE_LOCK(?) AS released', [$lockName]);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    private function callbackBaseUrl($value)
+    {
+        return EasyPayConfigValidator::callbackBaseUrl($value);
+    }
+
+    private function submitUrl($value)
+    {
+        return EasyPayConfigValidator::submitUrl($value);
+    }
+
+    private function outTradeNo($value)
+    {
+        $value = trim((string) $value);
+        if (preg_match('/^[A-Za-z0-9_-]{10,64}$/', $value) !== 1) {
+            throw new \RuntimeException('临时订单号无效');
+        }
+        return $value;
+    }
+
+    private function positiveInteger($value, $message)
+    {
+        $value = (string) $value;
+        if (preg_match('/^[1-9]\d{0,18}$/', $value) !== 1) {
+            throw new \RuntimeException($message);
+        }
+        return (int) $value;
+    }
+
+    private function productName($products, $outTradeNo)
+    {
+        $name = '';
+        if (is_array($products)) {
+            foreach ($products as $product) {
+                if (is_scalar($product) && trim((string) $product) !== '') {
+                    $name = trim((string) $product);
+                    break;
+                }
+            }
+        }
+        $name = trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', strip_tags($name)));
+        if ($name === '') {
+            return '订单 ' . $outTradeNo;
+        }
+        if (function_exists('mb_strcut')) {
+            return mb_strcut($name, 0, 127, 'UTF-8');
+        }
+        return substr($name, 0, 127);
+    }
+
+    private function paymentForm(array $fields, $submitUrl)
+    {
+        $inputs = [];
+        foreach ($fields as $key => $value) {
+            $inputs[] = '<input type="hidden" name="'
+                . htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8')
+                . '" value="'
+                . htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8')
+                . '">';
+        }
+        return '<div class="easy-pay-gateway" role="status" aria-live="polite">'
+            . '<p>订单已准备好，请前往收银台完成支付。</p>'
+            . '<form data-v10-payment-mode="redirect" method="post" action="'
+            . htmlspecialchars((string) $submitUrl, ENT_QUOTES, 'UTF-8')
+            . '" target="_top">'
+            . implode('', $inputs)
+            . '<button type="submit">前往收银台</button>'
+            . '</form></div>';
+    }
+
+    protected function audit($event, $outTradeNo)
+    {
+        if (!function_exists('active_log')) {
+            return;
+        }
+        try {
+            active_log(
+                '[易支付聚合网关] ' . (string) $event,
+                'order_tmp',
+                preg_match('/^[A-Za-z0-9_-]{10,64}$/', (string) $outTradeNo) ? (string) $outTradeNo : 0
+            );
+        } catch (\Throwable $e) {
+        }
+    }
+}
