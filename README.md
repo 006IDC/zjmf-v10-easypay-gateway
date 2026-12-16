@@ -4,7 +4,7 @@
 
 适用于智简魔方业务系统 V10 10.7.5 全新安装。需自行申请易支付商户并配置 HTTPS 收银台地址。
 
-**[下载 GitHub 安装包 1.0.0（ZIP）](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.0/easy_pay_gateway_1.0.0.zip)** · [安装说明](docs/INSTALLATION.md) · [提交问题](https://github.com/006IDC/zjmf-v10-easypay-gateway/issues/new) · [官网](https://www.006idc.cn/)
+**[下载 GitHub 安装包 1.0.0（ZIP）](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.0/easy_pay_gateway_1.0.0.zip)** · [安装说明](docs/INSTALLATION.md) · [提交问题](https://github.com/006IDC/zjmf-v10-easypay-gateway/issues/new)
 
 ## 第一次安装
 
