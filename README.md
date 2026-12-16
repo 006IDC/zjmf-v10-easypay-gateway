@@ -1,12 +1,14 @@
 # 智简魔方 V10 · 易支付 V1 网关
 
-让客户在 V10 账单页选择易支付付款。支持填写自己的收银台地址，收到有效付款通知后自动入账。
+客户在 V10 账单页选择易支付，完成付款并收到有效支付通知后自动入账。仅支持人民币收款。
 
-**[下载易支付 V1 网关 1.0.0 安装包（ZIP）](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.0/easy_pay_gateway_1.0.0.zip)**　[详细安装说明](docs/INSTALLATION.md)　[版本说明](docs/RELEASE-1.0.0.md)
+适用于智简魔方业务系统 V10 10.7.5 全新安装。需自行申请易支付商户并配置 HTTPS 收银台地址。
 
-适用于 V10 10.7.5。先向支付服务商取得完整的 HTTPS 提交地址、商户号（PID）和商户密钥。只支持人民币收款。
+**[下载 GitHub 安装包 1.0.0（ZIP）](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.0/easy_pay_gateway_1.0.0.zip)** · [安装说明](docs/INSTALLATION.md) · [提交问题](https://github.com/006IDC/zjmf-v10-easypay-gateway/issues/new)
 
 ## 第一次安装
+
+先向服务商取得完整的 HTTPS 提交地址、商户号（PID）和商户密钥。只支持人民币收款。
 
 1. 点上面的下载链接，解压 `easy_pay_gateway_1.0.0.zip`。如果从 GitHub 发行页下载，选同名文件，跳过 GitHub 自动生成的 Source code 压缩包。
 2. 找到解压后的 `gateway/easy_pay_gateway`，只把 **`easy_pay_gateway` 这个文件夹** 上传到V10 网站根目录下的 `public/plugins/gateway/` 下。
