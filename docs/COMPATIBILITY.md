@@ -4,4 +4,4 @@
 
 适用于 V10 10.7.5。先向支付服务商取得完整的 HTTPS 提交地址、商户号（PID）和商户密钥。只支持人民币收款。
 
-安装目录为 `public/plugins/gateway/easy_pay_gateway/`。无需安装离线升级工具。请先在测试站验证本机 PHP 扩展、模板和第三方服务配置。
+安装目录为 `public/plugins/gateway/easy_pay_gateway/`。已安装的站点请参阅[智简魔方后台升级说明](INSTALLATION.md#已安装的站点如何升级)。请先在测试站验证本机 PHP 扩展、模板和第三方服务配置。
