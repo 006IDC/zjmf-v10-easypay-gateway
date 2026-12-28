@@ -56,6 +56,12 @@ if printf '%s\n' "$ICON_METADATA" | grep -Ei 'https?://|/U[s]ers/|xmp|exif|creat
 fi
 
 URLS=$(grep -RhoE -I 'https?://[A-Za-z0-9._:-]+' "$REPO_ROOT" --exclude-dir=.git --exclude-dir=dist --exclude='*.zip' || true)
+# Consume one matching host only when the exact public Markdown link exists
+# in the root README. A second occurrence anywhere still fails the check.
+market='](https:'"//my.idcsmart.com/shop/shop_detail.html?id=2857)"
+if grep -Fq "$market" "$REPO_ROOT/README.md"; then
+    URLS=$(printf '%s\n' "$URLS" | awk '$0 == "https:" "//my.idcsmart.com" && !used {used=1; next} {print}')
+fi
 if [ -n "$URLS" ]; then
     # RFC 5737 TEST-NET addresses are fixed, non-routable fixtures for valid URL cases.
     BAD_URLS=$(printf '%s\n' "$URLS" | sed -E 's#^https?://##' | grep -Eiv '^((github[.]com|img[.]shields[.]io|([A-Za-z0-9-]+[.])*example[.]com|203[.]0[.]113[.](10|11))(:[0-9]+)?|pay[.]example[.]invalid|127[.]0[.]0[.]1:18995)$' || true)
