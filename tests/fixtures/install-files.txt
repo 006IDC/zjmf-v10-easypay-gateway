@@ -11,4 +11,3 @@ gateway/easy_pay_gateway/lib/Money.php
 gateway/easy_pay_gateway/service/
 gateway/easy_pay_gateway/service/EasyPayConfigValidator.php
 gateway/easy_pay_gateway/service/EasyPayService.php
-gateway/easy_pay_gateway/v10-manifest.json

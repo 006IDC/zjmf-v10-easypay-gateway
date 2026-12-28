@@ -30,7 +30,6 @@ fail()
     exit 1
 }
 
-command -v python3 >/dev/null 2>&1 || fail 'python3 is required to build the offline manifest'
 command -v zip >/dev/null 2>&1 || fail 'zip is required'
 command -v unzip >/dev/null 2>&1 || fail 'unzip is required'
 
@@ -61,16 +60,6 @@ lib/Money.php
 service/EasyPayConfigValidator.php
 service/EasyPayService.php
 RUNTIME_FILES
-
-python3 - "$BUILD_TMP/install" "$VERSION" <<'PY'
-import hashlib, json, sys
-from pathlib import Path
-base = Path(sys.argv[1])
-files = {p.relative_to(base).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-         for p in base.rglob('*') if p.is_file()}
-index = base / 'gateway/easy_pay_gateway/v10-manifest.json'
-index.write_text(json.dumps({'version': sys.argv[2], 'files': files}, sort_keys=True) + '\n')
-PY
 
 find "$BUILD_TMP/install" -exec touch -t "$NORMALIZED_TIME" {} +
 

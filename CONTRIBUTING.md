@@ -13,7 +13,7 @@
 
 ## 构建环境
 
-构建机需要 PHP CLI、Python 3、zip 和 unzip。Python 3 只用标准库生成离线校验清单，安装插件和运行离线升级任务均无需 Python。
+构建机需要 PHP CLI、Python 3、zip 和 unzip。Python 3 用于发布前核对安装包和源码。安装和升级由智简魔方后台处理。
 
 ## Pull request checklist
 

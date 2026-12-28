@@ -11,6 +11,9 @@ from zipfile import ZipFile
 docs = Path("docs")
 assets = json.loads((docs / "RELEASE-ASSETS.json").read_text())
 tag = assets["version"]
+release_tag = assets.get("release_tag", tag)
+if release_tag not in (tag, tag + "-r2"):
+    raise SystemExit("Unexpected release revision")
 root = "gateway/easy_pay_gateway/"
 entry = root + "EasyPayGateway.php"
 
@@ -22,11 +25,11 @@ def check(ok, message):
 
 check(re.fullmatch(r"v\d+\.\d+\.\d+(-rc\.\d+)?", tag), "Invalid version")
 if os.getenv("GITHUB_REF_TYPE") == "tag":
-    check(os.environ["GITHUB_REF_NAME"] == tag, "Tag differs from release metadata")
+    check(os.environ["GITHUB_REF_NAME"] == release_tag, "Tag differs from release metadata")
 check(assets["prerelease"] is ("-rc." in tag), "Wrong prerelease flag")
 check(assets["extract_to"] == "public/plugins/" and
       assets["install_directory"] == "public/plugins/" + root.rstrip("/"), "Wrong install path")
-for doc in ("INSTALLATION.md", "COMPATIBILITY.md", f"RELEASE-{tag[1:]}.md"):
+for doc in ("INSTALLATION.md", "COMPATIBILITY.md", f"RELEASE-{release_tag[1:]}.md"):
     check((docs / doc).read_text().strip(), f"Empty {doc}")
 
 
@@ -42,15 +45,16 @@ def payload(path):
             if item.is_dir():
                 continue
             check(name not in hashes, f"Duplicate file {name}")
-            hashes[name] = hashlib.sha256(archive.read(item)).hexdigest()
+            source = Path("plugins") / name
+            check(source.name.lower() != "v10-manifest.json" and source.is_file()
+                  and not source.is_symlink(), f"Unexpected runtime file {name}")
+            expected = source.read_bytes()
+            data = archive.read(item)
+            check(data == expected, f"Runtime file differs from source: {name}")
+            hashes[name] = hashlib.sha256(data).hexdigest()
         version = re.search(rb"""['"]version['"]\s*=>\s*['"]([^'"]+)['"]""", archive.read(entry))
         check(version and version[1].decode() == tag[1:], "Wrong entry version")
-        index = root + "v10-manifest.json"
-        check(index in hashes, "Missing offline manifest")
-        expected = {k: v for k, v in hashes.items() if k != index}
-        check(json.loads(archive.read(index)) == {"version": tag[1:], "files": expected},
-              "Offline manifest mismatch")
-    check(len(expected) == assets["runtime_members"], "Unexpected runtime file count")
+    check(len(hashes) == assets["runtime_members"], "Unexpected runtime file count")
     return hashes
 
 
@@ -58,7 +62,7 @@ dist = Path("dist")
 installer = dist / assets["installer"]
 check(installer.parent == dist and installer.suffix == ".zip", "Invalid installer name")
 if not assets["prerelease"]:
-    link = f"https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/{tag}/{installer.name}"
+    link = f"https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/{release_tag}/{installer.name}"
     for doc in (Path("README.md"), docs / "INSTALLATION.md"):
         check(link in doc.read_text(), f"Incorrect installer link in {doc}")
 files = payload(installer)
