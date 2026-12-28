@@ -4,12 +4,52 @@ namespace app\common\lib { class Plugin {} }
 namespace think\facade {
     final class Db
     {
+        public static $legacy = false;
+        public static $generated = false;
+        public static $nullable = false;
+        public static $steps = [];
+        public static $interruptAfterIndex = false;
+
         public static function execute($sql, $params = [])
         {
-            if (!preg_match('/^CREATE TABLE IF NOT EXISTS\b/i', ltrim($sql))
-                || strpos($sql, 'easy_pay') === false) {
+            if (strpos($sql, 'easy_pay') === false) {
                 throw new \RuntimeException('Unexpected upgrade SQL');
             }
+            if (preg_match('/^CREATE TABLE IF NOT EXISTS\b/i', ltrim($sql))) {
+                if (!self::$legacy) self::$generated = true;
+                self::$steps[] = 'create';
+            } elseif (preg_match('/^ALTER TABLE\b/i', ltrim($sql)) && strpos($sql, 'DROP INDEX') !== false) {
+                if (!self::$legacy || self::$generated) throw new \RuntimeException('Unexpected index migration');
+                self::$generated = true;
+                self::$steps[] = 'index';
+                if (self::$interruptAfterIndex) {
+                    self::$interruptAfterIndex = false;
+                    throw new \RuntimeException('Synthetic interruption after committed DDL');
+                }
+            } elseif (preg_match('/^UPDATE\b/i', ltrim($sql))) {
+                if (!self::$generated || !self::$nullable) throw new \RuntimeException('Unsafe null replacement');
+                self::$steps[] = 'nulls';
+            } elseif (preg_match('/^ALTER TABLE\b/i', ltrim($sql)) && strpos($sql, 'MODIFY COLUMN') !== false) {
+                if (!self::$generated || !self::$nullable) throw new \RuntimeException('Unsafe column migration');
+                self::$nullable = false;
+                self::$steps[] = 'required';
+            } else {
+                throw new \RuntimeException('Unexpected upgrade SQL');
+            }
+        }
+
+        public static function query($sql)
+        {
+            if (strpos($sql, 'easy_pay') === false) throw new \RuntimeException('Unexpected table');
+            if (strpos($sql, 'SHOW COLUMNS FROM') === 0) {
+                $rows = [['Field' => 'platform_trade_no', 'Null' => self::$nullable ? 'YES' : 'NO']];
+                if (self::$generated) $rows[] = ['Field' => 'platform_trade_no_unique', 'Null' => 'YES'];
+                return $rows;
+            }
+            if (strpos($sql, 'SHOW INDEX FROM') === 0) {
+                return [['Key_name' => 'uk_platform_trade_no', 'Non_unique' => 0]];
+            }
+            throw new \RuntimeException('Unexpected schema query');
         }
     }
 }
@@ -22,10 +62,13 @@ namespace app\admin\model {
 }
 namespace {
     use app\admin\model\PluginModel;
+    use think\facade\Db;
     function config($key) { return 'test_'; }
     require __DIR__ . '/../plugins/gateway/easy_pay_gateway/EasyPayGateway.php';
 
     $plugin = new \gateway\easy_pay_gateway\EasyPayGateway();
+    Db::$legacy = true;
+    Db::$nullable = true;
     $oldLinks = ['help_url' => 'https://pay.example.com/docs/easypay-v1',
         'author_url' => 'https://example.com', 'url' => 'https://example.com'];
     foreach ($oldLinks as $field => $example) {
@@ -56,6 +99,23 @@ namespace {
                 }
             }
         }
+    }
+    if (Db::$steps !== array_merge(['create', 'index', 'nulls', 'required'], array_fill(0, 7, 'create'))) {
+        throw new RuntimeException('Legacy migration did not complete exactly once');
+    }
+    Db::$generated = false;
+    Db::$nullable = true;
+    Db::$steps = [];
+    Db::$interruptAfterIndex = true;
+    try {
+        $plugin->upgrade();
+        throw new RuntimeException('Interrupted migration appeared successful');
+    } catch (RuntimeException $e) {
+        if ($e->getMessage() !== 'Synthetic interruption after committed DDL') throw $e;
+    }
+    if ($plugin->upgrade() !== true || Db::$nullable || !Db::$generated
+        || Db::$steps !== ['create', 'index', 'create', 'nulls', 'required']) {
+        throw new RuntimeException('Interrupted migration did not resume safely');
     }
     echo "PASS gateway upgrade, custom settings and write-only key\n";
 }

@@ -8,7 +8,10 @@
 | 入口身份稳定 | 通过 | `$info.name`、入口类和处理方法统一为 `EasyPayGateway`。 |
 | 订单号规则声明 | 通过 | `$orderRule = 2`，生成 18 位纯数字临时订单号。 |
 | 配置采用 V10 支持的 schema | 通过 | `config.php` 使用 text、password、select、rule 和 message。 |
-| 安装与升级幂等 | 通过 | `install()` 和 `upgrade()` 共用 `CREATE TABLE IF NOT EXISTS` 迁移。 |
+| 安装与升级幂等 | 本机合同通过 | `install()` 和 `upgrade()` 先建表，再按现存列分阶段转换旧的唯一索引及平台流水字段。本机 MariaDB 10.11 旧表迁移、重复执行和中断重试通过；发布前仍需目标 MySQL 5.7 副本实测。 |
+| 流水号与字符串字段 | 本机合同通过 | 原字段非空且默认空串，生成列用 `NULLIF` 实现仅非空流水唯一。多笔待支付、相同快照并发重试与冲突由 `tests/intent_state.php` 覆盖。 |
+| 自有方法参数 | 通过 | 支付快照与验签设置改为数组参数。保留 V10 网关处理方法签名。 |
+| 控制器入口 | 通过 | `notifyHandle()` 和 `returnHandle()` 均为无参方法，支付验签及入账判断委托给服务类。 |
 | 卸载保护财务证据 | 通过 | `uninstall()` 不删除支付意图表。 |
 | 不修改 Core | 通过 | 运行包只包含 Gateway 插件目录的 7 个文件。 |
 | 金额不用浮点判断 | 通过 | `Money` 使用十进制字符串规范化和比较。 |

@@ -45,7 +45,13 @@ class EasyPayService
         $baseUrl = $this->callbackBaseUrl($callbackBaseUrl);
 
         $this->assertCoreOrderLink($outTradeNo, $orderId);
-        $this->rememberIntent($outTradeNo, $orderId, $amount, $paymentType, $merchant['merchant_id']);
+        $this->rememberIntent([
+            'out_trade_no' => $outTradeNo,
+            'order_id' => $orderId,
+            'expected_amount' => $amount,
+            'requested_type' => $paymentType,
+            'merchant_id' => $merchant['merchant_id'],
+        ]);
 
         $fields = [
             'pid'          => $merchant['merchant_id'],
@@ -68,7 +74,10 @@ class EasyPayService
     {
         $this->assertSystemCurrency();
         $merchant = $this->merchantConfig();
-        $notification = $this->validateSignedResult($data, $merchant, true);
+        $notification = $this->validateSignedResult($data, [
+            'merchant' => $merchant,
+            'require_success' => true,
+        ]);
         $intent = $this->findMatchingIntent($notification, $merchant);
         $lockNames = [
             'epg:o:' . substr(hash('sha256', (string) $intent['order_id']), 0, 46),
@@ -127,7 +136,10 @@ class EasyPayService
     {
         try {
             $merchant = $this->merchantConfig();
-            $notification = $this->validateSignedResult($data, $merchant, false);
+            $notification = $this->validateSignedResult($data, [
+                'merchant' => $merchant,
+                'require_success' => false,
+            ]);
             $this->findMatchingIntent($notification, $merchant);
             return true;
         } catch (\Throwable $e) {
@@ -151,8 +163,9 @@ class EasyPayService
         }
     }
 
-    private function validateSignedResult(array $data, array $merchant, $requireSuccess)
+    private function validateSignedResult(array $data, array $settings)
     {
+        $merchant = $settings['merchant'];
         if (strtoupper((string) ($data['sign_type'] ?? '')) !== 'MD5') {
             throw new \RuntimeException('签名类型无效');
         }
@@ -162,7 +175,7 @@ class EasyPayService
         if ((string) ($data['pid'] ?? '') !== $merchant['merchant_id']) {
             throw new \RuntimeException('商户不匹配');
         }
-        if ($requireSuccess && (string) ($data['trade_status'] ?? '') !== 'TRADE_SUCCESS') {
+        if ($settings['require_success'] && (string) ($data['trade_status'] ?? '') !== 'TRADE_SUCCESS') {
             throw new \RuntimeException('支付尚未成功');
         }
         $outTradeNo = $this->outTradeNo($data['out_trade_no'] ?? '');
@@ -205,13 +218,14 @@ class EasyPayService
         return $intent;
     }
 
-    protected function rememberIntent($outTradeNo, $orderId, $amount, $paymentType, $merchantId)
+    protected function rememberIntent(array $expected)
     {
+        $outTradeNo = $expected['out_trade_no'];
         $existing = Db::name('gateway_easy_pay_gateway_intent')
             ->where('out_trade_no', $outTradeNo)
             ->find();
         if ($existing) {
-            if (!$this->matchesIntent($existing, $orderId, $amount, $paymentType, $merchantId)) {
+            if (!$this->matchesIntent($existing, $expected)) {
                 throw new \RuntimeException('临时订单支付快照冲突');
             }
             return;
@@ -220,10 +234,10 @@ class EasyPayService
         try {
             Db::name('gateway_easy_pay_gateway_intent')->insert([
                 'out_trade_no'   => $outTradeNo,
-                'order_id'       => $orderId,
-                'expected_amount'=> $amount,
-                'requested_type' => $paymentType,
-                'merchant_id'    => $merchantId,
+                'order_id'       => $expected['order_id'],
+                'expected_amount'=> $expected['expected_amount'],
+                'requested_type' => $expected['requested_type'],
+                'merchant_id'    => $expected['merchant_id'],
                 'status'         => 'initiated',
                 'create_time'    => $time,
                 'update_time'    => $time,
@@ -232,18 +246,18 @@ class EasyPayService
             $raced = Db::name('gateway_easy_pay_gateway_intent')
                 ->where('out_trade_no', $outTradeNo)
                 ->find();
-            if (!$raced || !$this->matchesIntent($raced, $orderId, $amount, $paymentType, $merchantId)) {
+            if (!$raced || !$this->matchesIntent($raced, $expected)) {
                 throw $e;
             }
         }
     }
 
-    private function matchesIntent(array $intent, $orderId, $amount, $paymentType, $merchantId)
+    private function matchesIntent(array $intent, array $expected)
     {
-        return (int) $intent['order_id'] === (int) $orderId
-            && Money::equals((string) $intent['expected_amount'], $amount)
-            && (string) $intent['merchant_id'] === (string) $merchantId
-            && (string) $intent['requested_type'] === (string) $paymentType;
+        return (int) $intent['order_id'] === (int) $expected['order_id']
+            && Money::equals((string) $intent['expected_amount'], $expected['expected_amount'])
+            && (string) $intent['merchant_id'] === (string) $expected['merchant_id']
+            && (string) $intent['requested_type'] === (string) $expected['requested_type'];
     }
 
     private function assertTemporaryOrderBelongsToFinance($outTradeNo, array $finance)
