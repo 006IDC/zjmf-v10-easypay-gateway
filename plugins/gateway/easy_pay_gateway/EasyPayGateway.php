@@ -16,7 +16,7 @@ class EasyPayGateway extends Plugin
         'title'       => '易支付聚合网关',
         'description' => '通用易支付 V1 页面跳转支付网关，支持聚合收银台和常见固定支付通道。',
         'author'      => 'Community',
-        'version'     => '1.0.0',
+        'version'     => '1.0.1',
     ];
 
     // 18 位纯数字临时订单号，兼容易支付 v1 的商户订单号字段。
