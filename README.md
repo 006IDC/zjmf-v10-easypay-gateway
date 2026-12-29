@@ -6,9 +6,9 @@
 
 [智简魔方应用市场 #2857](https://my.idcsmart.com/shop/shop_detail.html?id=2857) · [下载首装包 1.0.1](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.1/easy_pay_gateway_1.0.1.zip) · [SHA-256 校验](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.1/SHA256SUMS.txt) · [提交问题](https://github.com/006IDC/zjmf-v10-easypay-gateway/issues)
 
-当前已上架版本可从应用市场获取。1.0.1 正式发布后也可按下文手动安装 GitHub 首装包。两种方式任选一种。GitHub 自动生成的 Source code 压缩包仅供查阅源码。
+当前已上架版本可从应用市场获取。全新安装也可以使用 GitHub 的 1.0.1 首装包。GitHub 自动生成的 Source code 压缩包仅供查阅源码。
 
-1.0.1 候选尚待七项验收与发布，上述新版本下载链接发布后才生效。现有 1.0.0 站点请通过智简魔方官方升级入口获取兼容更新。
+现有 1.0.0 站点请通过智简魔方官方升级入口获取兼容更新。
 
 需自行申请易支付商户并配置 HTTPS 收银台地址。[安装说明](docs/INSTALLATION.md)
 

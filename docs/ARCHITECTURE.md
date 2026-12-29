@@ -2,13 +2,14 @@
 
 ## 运行文件
 
-V10 运行包只包含以下 7 个文件：
+V10 运行包只包含以下 8 个文件：
 
 ```text
 easy_pay_gateway/
 ├── controller/IndexController.php
 ├── lib/EasyPaySigner.php
 ├── lib/Money.php
+├── service/EasyPayConfigValidator.php
 ├── service/EasyPayService.php
 ├── EasyPayGateway.php
 ├── EasyPayGateway.png

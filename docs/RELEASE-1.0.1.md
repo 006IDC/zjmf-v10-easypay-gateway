@@ -1,7 +1,15 @@
-# 易支付 V1 网关 1.0.1 候选
+# 易支付 V1 网关 1.0.1
 
-本版统一智简魔方 V10 开发规范。应用标识仍为 `EasyPayGateway`，升级保留原商户配置与支付意图。
+升级支付意图表，允许多笔待支付订单同时保留空流水号，已填写的平台流水号仍须唯一。保留已有商户配置和历史支付记录。应用标识仍为 `EasyPayGateway`。
 
-先备份站点文件及数据库，在测试站从 1.0.0 通过「应用 → 应用列表 → 其他应用升级」验证。核对版本、账单支付、重复异步通知、金额与签名拒绝、对账。正式发布前还需真实支付渠道验收，勿将本地候选直接用于生产。
+## 全新安装
 
-[完整安装说明](INSTALLATION.md) · [兼容性](COMPATIBILITY.md)
+适用于智简魔方 V10 10.7.5。下载 [easy_pay_gateway_1.0.1.zip](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.1/easy_pay_gateway_1.0.1.zip) 和 [SHA-256 校验文件](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.1/SHA256SUMS.txt)。校验后解压到 `public/plugins/`，保留包内目录层级。确认 `public/plugins/gateway/easy_pay_gateway/EasyPayGateway.php` 存在。
+
+## 从 1.0.0 升级
+
+先备份站点文件和数据库，在智简魔方后台「应用 → 应用列表 → 其他应用升级」查看兼容更新。若未显示新版本，请等待官方渠道提供更新。请勿直接覆盖或卸载重装。
+
+升级账户需有修改表结构的权限。请在测试站核对支付记录、异步通知和对账结果。仅支持易支付 V1 人民币收款。
+
+[安装说明](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.1/INSTALLATION.md) · [兼容性](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.1/COMPATIBILITY.md)
