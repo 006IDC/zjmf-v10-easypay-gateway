@@ -39,6 +39,7 @@ done
 
 php "$REPO_ROOT/tests/contract_test.php"
 php "$REPO_ROOT/tests/config_contract.php"
+php "$REPO_ROOT/tests/intent_state.php"
 
 BLOCKED_IDENTITY='ex[c]ashier|175[.]178[.]97[.]112|7W[z]W|private[_ -]*updat'
 if grep -RInE -I "$BLOCKED_IDENTITY" "$REPO_ROOT" --exclude-dir=.git --exclude-dir=dist --exclude='*.zip'; then

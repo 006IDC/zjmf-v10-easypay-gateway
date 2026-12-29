@@ -2,13 +2,14 @@
 
 ## 运行文件
 
-V10 运行包只包含以下 7 个文件：
+V10 运行包只包含以下 8 个文件：
 
 ```text
 easy_pay_gateway/
 ├── controller/IndexController.php
 ├── lib/EasyPaySigner.php
 ├── lib/Money.php
+├── service/EasyPayConfigValidator.php
 ├── service/EasyPayService.php
 ├── EasyPayGateway.php
 ├── EasyPayGateway.png
@@ -56,7 +57,9 @@ V10 临时订单
 {V10_DB_PREFIX}gateway_easy_pay_gateway_intent
 ```
 
-该表记录订单号、正式订单 ID、预期金额、请求通道、商户 ID、平台流水和状态。`out_trade_no` 与非空 `platform_trade_no` 都有唯一索引，用于支付回调核对和并发冲突检测。
+该表记录订单号、正式订单 ID、预期金额、请求通道、商户 ID、平台流水和状态。`out_trade_no` 有唯一索引。平台流水字段使用非空默认空串，生成列 `platform_trade_no_unique` 将空串映射成 NULL，并仅对真实流水号建立唯一约束。多个尚未回调的支付意图可以同时存在，真实流水仍只能归属一笔。
+
+旧表升级先在同一条 ALTER TABLE 中增加生成列、替换唯一索引，再将旧 NULL 写为空串并将原字段设为非空。升级过程可以重入。表结构变更须在备份和暂停支付写入后执行，并在与目标 MySQL 5.7 相同的副本上验证。若中断在索引切换后，保留原库并重试升级，禁止直接覆盖旧表或清空支付记录。
 
 卸载默认不删除该表，因为它属于财务核对证据。
 

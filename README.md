@@ -2,13 +2,13 @@
 
 客户在 V10 账单页选择易支付，完成付款并收到有效支付通知后自动入账。仅支持人民币收款。
 
-适用版本 **V10 10.7.5** · 应用版本 **1.0.0** · 应用标识 `EasyPayGateway` · [MIT 许可](LICENSE)
+适用版本 **V10 10.7.5** · 应用版本 **1.0.1** · 应用标识 `EasyPayGateway` · [MIT 许可](LICENSE)
 
-[智简魔方应用市场 #2857](https://my.idcsmart.com/shop/shop_detail.html?id=2857) · [下载首装包 1.0.0-r2](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.0-r2/easy_pay_gateway_1.0.0.zip) · [SHA-256 校验](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.0-r2/SHA256SUMS.txt) · [提交问题](https://github.com/006IDC/zjmf-v10-easypay-gateway/issues)
+[智简魔方应用市场 #2857](https://my.idcsmart.com/shop/shop_detail.html?id=2857) · [下载首装包 1.0.1](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.1/easy_pay_gateway_1.0.1.zip) · [SHA-256 校验](https://github.com/006IDC/zjmf-v10-easypay-gateway/releases/download/v1.0.1/SHA256SUMS.txt) · [提交问题](https://github.com/006IDC/zjmf-v10-easypay-gateway/issues)
 
-首次安装可从应用市场获取，也可按下文手动安装 GitHub 首装包。两种方式任选一种。GitHub 自动生成的 Source code 压缩包仅供查阅源码。
+当前已上架版本可从应用市场获取。全新安装也可以使用 GitHub 的 1.0.1 首装包。GitHub 自动生成的 Source code 压缩包仅供查阅源码。
 
-`r2` 是打包修订号，已安装 1.0.0 的站点无需重装。
+现有 1.0.0 站点请通过智简魔方官方升级入口获取兼容更新。
 
 需自行申请易支付商户并配置 HTTPS 收银台地址。[安装说明](docs/INSTALLATION.md)
 
@@ -16,7 +16,7 @@
 
 先向服务商取得完整的 HTTPS 提交地址、商户号（PID）和商户密钥。只支持人民币收款。
 
-1. 点击上方的「下载首装包」，解压 `easy_pay_gateway_1.0.0.zip`。
+1. 点击上方的「下载首装包」，解压 `easy_pay_gateway_1.0.1.zip`。
 2. 找到解压后的 `gateway/easy_pay_gateway`，只把 **`easy_pay_gateway` 这个文件夹** 上传到 V10 站点的 `public/plugins/gateway/` 目录。
 3. 打开 V10 后台的「支付接口管理」，找到「易支付聚合网关」，点击「安装」，再确认已启用。
 

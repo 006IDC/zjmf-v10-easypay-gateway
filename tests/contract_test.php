@@ -157,9 +157,9 @@ class TestEasyPayService extends EasyPayService
     public $transaction;
     public $orderUnpaid = true;
 
-    protected function rememberIntent($outTradeNo, $orderId, $amount, $paymentType, $merchantId)
+    protected function rememberIntent(array $expected)
     {
-        $this->intent = compact('outTradeNo', 'orderId', 'amount', 'paymentType', 'merchantId');
+        $this->intent = $expected;
     }
 
     protected function findMatchingIntent(array $notification, array $merchant)
@@ -256,7 +256,7 @@ assertTrue(
 );
 assertTrue(strpos($form, 'notifyHandle') !== false && strpos($form, 'returnHandle') !== false, '回调地址缺失');
 assertTrue(strpos($form, '<b>测试产品</b>') === false, '商品名称未转义');
-assertTrue($testService->intent['amount'] === '1.00', '金额快照未保存');
+assertTrue($testService->intent['expected_amount'] === '1.00', '金额快照未保存');
 assertTrue(count($testService->coreOrderChecks) === 1, '发起支付前未核对核心临时订单');
 
 $legacy = new TestEasyPayService(array_replace($testConfig, ['submit_url' => 'https://pay.example.com/submit.php']));
@@ -328,7 +328,7 @@ try {
 }
 $tooLarge['finance']['total'] = '99999999.99';
 $cap->createPayment($tooLarge);
-assertTrue($cap->intent['amount'] === '99999999.99', '原生最大有效金额应可支付');
+assertTrue($cap->intent['expected_amount'] === '99999999.99', '原生最大有效金额应可支付');
 
 $duplicate = new TestEasyPayService($testConfig);
 $duplicate->transaction = [
